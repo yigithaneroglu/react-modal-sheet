@@ -435,6 +435,56 @@ describe('sizing', () => {
     }
   );
 
+  test.each([40, 0.5])(
+    'preserves snap %s as content shrinks and grows',
+    async (snap) => {
+      const sheetRef = createRef<SheetRef>();
+      const onSnap = vi.fn();
+      const onClose = vi.fn();
+      const sheetProps = {
+        detent: 'content' as const,
+        snapPoints: [0, snap, 1],
+        initialSnap: 1,
+        disableDismiss: true,
+        onSnap,
+        onClose,
+      };
+      const screen = await render(
+        <TestSheet
+          sheetRef={sheetRef}
+          sheetProps={sheetProps}
+          contentHeight={400}
+        />
+      );
+      await expect.poll(() => onSnap).toHaveBeenLastCalledWith(1);
+      const initialHeight = getSheet(sheetRef).height;
+      await expectSheetAt({
+        sheetRef,
+        y: getSheet(sheetRef).snapPoints[1].snapValueY,
+      });
+      const snapCalls = onSnap.mock.calls.length;
+
+      for (const contentHeight of [150, 400]) {
+        await screen.rerender(
+          <TestSheet
+            sheetRef={sheetRef}
+            sheetProps={sheetProps}
+            contentHeight={contentHeight}
+          />
+        );
+        await expect
+          .poll(() => getSheet(sheetRef).height)
+          .toBe(initialHeight + contentHeight - 400);
+        const point = getSheet(sheetRef).snapPoints[1];
+        await expectSheetAt({ sheetRef, y: point.snapValueY });
+        await expect.element(page.getByTestId('header')).toBeInViewport();
+        expect(getSheet(sheetRef).currentSnap).toBe(1);
+        expect(onSnap).toHaveBeenCalledTimes(snapCalls);
+        expect(onClose).not.toHaveBeenCalled();
+      }
+    }
+  );
+
   test('content detent grows with content and caps height with a usable scroller', async () => {
     const sheetRef = createRef<SheetRef>();
     const screen = await render(
