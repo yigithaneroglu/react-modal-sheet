@@ -152,7 +152,9 @@ export const Sheet = forwardRef<any, SheetProps>(
         return;
       }
 
-      await moveTo(snapPoint, () => updateSnap(snapIndex));
+      await moveTo(snapPoint.snapValueY, snapIndex, () =>
+        updateSnap(snapIndex)
+      );
     });
 
     const keyboard = useKeyboardAvoidance({
@@ -166,7 +168,9 @@ export const Sheet = forwardRef<any, SheetProps>(
          * move it there to make sure the focused input is not covered by the keyboard
          */
         if (lastSnapPoint && lastSnapPoint.snapIndex !== currentSnap) {
-          await moveTo(lastSnapPoint, () => updateSnap(lastSnapPoint.snapIndex));
+          await moveTo(lastSnapPoint.snapValueY, lastSnapPoint.snapIndex, () =>
+            updateSnap(lastSnapPoint.snapIndex)
+          );
         }
       },
       onDidOpenKeyboard: (focusedElement) => {
@@ -269,11 +273,7 @@ export const Sheet = forwardRef<any, SheetProps>(
         updateSnap(result.snapIndex);
       }
 
-      const destination =
-        snapIndex !== undefined && snapIndex > 0
-          ? snapPoints[snapIndex] ?? yTo
-          : yTo;
-      moveTo(destination);
+      moveTo(yTo, snapIndex);
 
       // +1px for imprecision tolerance
       // Only call onClose if disableDismiss is false or if we're actually closing
@@ -317,8 +317,13 @@ export const Sheet = forwardRef<any, SheetProps>(
         const initialSnapPoint =
           initialSnap !== undefined ? getSnapPoint(initialSnap) : null;
 
-        await moveTo(initialSnapPoint ?? 0);
-        if (initialSnap !== undefined) updateSnap(initialSnap);
+        await moveTo(
+          initialSnapPoint?.snapValueY ?? 0,
+          initialSnapPoint?.snapIndex,
+          () => {
+            if (initialSnap !== undefined) updateSnap(initialSnap);
+          }
+        );
         onOpenEnd?.();
       },
       onClosing: async () => {

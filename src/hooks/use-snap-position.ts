@@ -5,11 +5,9 @@ import type { SheetSnapPoint } from '../types';
 import { useIsomorphicLayoutEffect } from './use-isomorphic-layout-effect';
 import { useStableCallback } from './use-stable-callback';
 
-type Options = {
-  y: MotionValue<number>;
-  snapPoints: SheetSnapPoint[];
-  animationOptions: Transition;
-  isOpen: boolean;
+type SnapTarget = {
+  snapIndex?: number;
+  settled: boolean;
 };
 
 export function useSnapPosition({
@@ -17,14 +15,22 @@ export function useSnapPosition({
   snapPoints,
   animationOptions,
   isOpen,
-}: Options) {
-  const settledSnap = useRef<number | undefined>(undefined);
+}: {
+  y: MotionValue<number>;
+  snapPoints: SheetSnapPoint[];
+  animationOptions: Transition;
+  isOpen: boolean;
+}) {
+  const targetRef = useRef<SnapTarget | undefined>(undefined);
 
   const syncPosition = useStableCallback(() => {
-    if (!isOpen || settledSnap.current === undefined) return;
+    const target = targetRef.current;
+    if (!isOpen || !target?.settled || !target.snapIndex) return;
 
-    const point = snapPoints[settledSnap.current];
-    if (point) y.set(point.snapValueY);
+    const point = snapPoints[target.snapIndex];
+    if (point && y.get() !== point.snapValueY) {
+      y.set(point.snapValueY);
+    }
   });
 
   useIsomorphicLayoutEffect(() => {
@@ -32,22 +38,21 @@ export function useSnapPosition({
   }, [snapPoints, syncPosition]);
 
   const release = useStableCallback(() => {
-    settledSnap.current = undefined;
-    y.stop();
+    targetRef.current = undefined;
   });
 
   const moveTo = useStableCallback(
-    (destination: number | SheetSnapPoint, onComplete?: () => void) => {
-      release();
-
-      const point = typeof destination === 'number' ? undefined : destination;
-      const targetY =
-        typeof destination === 'number' ? destination : destination.snapValueY;
+    (targetY: number, snapIndex?: number, onComplete?: () => void) => {
+      const target: SnapTarget = { snapIndex, settled: false };
+      targetRef.current = target;
 
       return animate(y, targetY, {
         ...animationOptions,
         onComplete: () => {
-          settledSnap.current = point?.snapIndex;
+          // A drag or a newer movement may have replaced this target.
+          if (targetRef.current !== target) return;
+
+          target.settled = true;
           syncPosition();
           onComplete?.();
         },
