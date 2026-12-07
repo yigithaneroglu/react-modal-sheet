@@ -25,7 +25,8 @@ export function useSnapPosition({
 
   const syncPosition = useStableCallback(() => {
     const target = targetRef.current;
-    if (!isOpen || !target?.settled || !target.snapIndex) return;
+    if (!isOpen || !target?.settled) return;
+    if (target.snapIndex === undefined || target.snapIndex === 0) return;
 
     const point = snapPoints[target.snapIndex];
     if (point && y.get() !== point.snapValueY) {

@@ -520,6 +520,47 @@ describe('sizing', () => {
     await expectSheetAt({ sheetRef, y: getSheet(sheetRef).height - 40 });
   });
 
+  test('only the latest animation can establish the settled snap', async () => {
+    const sheetRef = createRef<SheetRef>();
+    const onSnap = vi.fn();
+    const sheetProps = {
+      detent: 'content' as const,
+      snapPoints: [0, 40, 1],
+      initialSnap: 2,
+      disableDismiss: true,
+      tweenConfig: { duration: 0.6, ease: 'linear' as const },
+      onSnap,
+    };
+    const screen = await render(
+      <TestSheet
+        sheetRef={sheetRef}
+        sheetProps={sheetProps}
+        contentHeight={400}
+      />
+    );
+    await expect.poll(() => onSnap).toHaveBeenLastCalledWith(2);
+    onSnap.mockClear();
+
+    getSheet(sheetRef).snapTo(1);
+    await expect.poll(() => getSheet(sheetRef).y.get()).toBeGreaterThan(0);
+    getSheet(sheetRef).snapTo(2);
+    await expect.poll(() => onSnap).toHaveBeenCalledTimes(1);
+    expect(onSnap).toHaveBeenLastCalledWith(2);
+
+    const initialHeight = getSheet(sheetRef).height;
+    await screen.rerender(
+      <TestSheet
+        sheetRef={sheetRef}
+        sheetProps={sheetProps}
+        contentHeight={150}
+      />
+    );
+    await expect.poll(() => getSheet(sheetRef).height).toBe(initialHeight - 250);
+    await expectSheetAt({ sheetRef, y: 0 });
+    expect(getSheet(sheetRef).currentSnap).toBe(2);
+    expect(onSnap).toHaveBeenCalledTimes(1);
+  });
+
   test('does not resnap during a drag when content height changes', async () => {
     const sheetRef = createRef<SheetRef>();
     const onSnap = vi.fn();
