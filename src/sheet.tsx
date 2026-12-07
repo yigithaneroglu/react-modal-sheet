@@ -1,5 +1,4 @@
 import {
-  animate,
   type DragHandler,
   motion,
   type Transition,
@@ -30,6 +29,7 @@ import { useKeyboardAvoidance } from './hooks/use-keyboard-avoidance';
 import { useModalEffect } from './hooks/use-modal-effect';
 import { usePreventScroll } from './hooks/use-prevent-scroll';
 import { useSheetState } from './hooks/use-sheet-state';
+import { useSnapPosition } from './hooks/use-snap-position';
 import { useStableCallback } from './hooks/use-stable-callback';
 import { classifyDragEnd, computeSnapPoints } from './snap';
 import { styles } from './styles';
@@ -107,6 +107,13 @@ export const Sheet = forwardRef<any, SheetProps>(
         : [];
     }, [sheetHeight, snapPointsProp?.join('')]);
 
+    const { moveTo, release } = useSnapPosition({
+      y,
+      snapPoints,
+      animationOptions,
+      isOpen,
+    });
+
     const updateSnap = useStableCallback((snapIndex: number) => {
       setCurrentSnap(snapIndex);
       onSnap?.(snapIndex);
@@ -145,10 +152,9 @@ export const Sheet = forwardRef<any, SheetProps>(
         return;
       }
 
-      await animate(y, snapPoint.snapValueY, {
-        ...animationOptions,
-        onComplete: () => updateSnap(snapIndex),
-      });
+      await moveTo(snapPoint.snapValueY, snapIndex, () =>
+        updateSnap(snapIndex)
+      );
     });
 
     const keyboard = useKeyboardAvoidance({
@@ -162,8 +168,9 @@ export const Sheet = forwardRef<any, SheetProps>(
          * move it there to make sure the focused input is not covered by the keyboard
          */
         if (lastSnapPoint && lastSnapPoint.snapIndex !== currentSnap) {
-          await animate(y, lastSnapPoint.snapValueY, animationOptions);
-          updateSnap(lastSnapPoint.snapIndex);
+          await moveTo(lastSnapPoint.snapValueY, lastSnapPoint.snapIndex, () =>
+            updateSnap(lastSnapPoint.snapIndex)
+          );
         }
       },
       onDidOpenKeyboard: (focusedElement) => {
@@ -211,6 +218,7 @@ export const Sheet = forwardRef<any, SheetProps>(
     });
 
     const onDragStart = useStableCallback<DragHandler>((event, info) => {
+      release();
       blurActiveInput();
       onDragStartProp?.(event, info);
     });
@@ -245,6 +253,7 @@ export const Sheet = forwardRef<any, SheetProps>(
       });
 
       let yTo = result.yTo;
+      let snapIndex = result.snapIndex;
 
       // If disableDismiss is true, prevent closing via gesture
       if (disableDismiss && yTo + 1 >= sheetHeight) {
@@ -253,17 +262,18 @@ export const Sheet = forwardRef<any, SheetProps>(
 
         if (bottomSnapPoint) {
           yTo = bottomSnapPoint.snapValueY;
-          updateSnap(bottomSnapPoint.snapIndex);
+          snapIndex = bottomSnapPoint.snapIndex;
+          updateSnap(snapIndex);
         } else {
           // If no open snap points available, stay at current position
           yTo = currentY;
+          snapIndex = undefined;
         }
       } else if (result.snapIndex !== undefined) {
         updateSnap(result.snapIndex);
       }
 
-      // Update the spring value so that the sheet is animated to the snap point
-      animate(y, yTo, animationOptions);
+      moveTo(yTo, snapIndex);
 
       // +1px for imprecision tolerance
       // Only call onClose if disableDismiss is false or if we're actually closing
@@ -307,15 +317,18 @@ export const Sheet = forwardRef<any, SheetProps>(
         const initialSnapPoint =
           initialSnap !== undefined ? getSnapPoint(initialSnap) : null;
 
-        const yTo = initialSnapPoint?.snapValueY ?? 0;
-
-        await animate(y, yTo, animationOptions);
-        if (initialSnap !== undefined) updateSnap(initialSnap);
+        await moveTo(
+          initialSnapPoint?.snapValueY ?? 0,
+          initialSnapPoint?.snapIndex,
+          () => {
+            if (initialSnap !== undefined) updateSnap(initialSnap);
+          }
+        );
         onOpenEnd?.();
       },
       onClosing: async () => {
         onCloseStart?.();
-        await animate(y, closedY, animationOptions);
+        await moveTo(closedY);
         onCloseEnd?.();
       },
     });
